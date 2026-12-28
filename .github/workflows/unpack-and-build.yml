@@ -11,7 +11,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Unpack project ZIP
-        run: unzip -o wirdia-pro-compose-android-v2.zip -d .
+        run: |
+          ls -la
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
+          test -n "$ZIP_FILE" || (echo "ZIP not found in repo root" && exit 1)
+          echo "Unpacking: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d .
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
