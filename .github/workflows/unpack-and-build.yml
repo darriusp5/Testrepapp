@@ -17,7 +17,7 @@ jobs:
           test -n "$ZIP_FILE" || (echo "Project ZIP not found in repo root" && exit 1)
           VER=$(echo "$ZIP_FILE" | sed -E 's/pkelectric-(v[0-9.]+)-android\.zip/\1/')
           echo "APP_VER=$VER" >> "$GITHUB_ENV"
-          echo "Unpacking: $ZIP_FILE (version:$VER)"
+          echo "Unpacking: $ZIP_FILE (version: $VER)"
           unzip -o "$ZIP_FILE" -d .
           grep -E "applicationId|versionName" app/build.gradle.kts
 
@@ -40,4 +40,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pkelectric-${{ env.APP_VER }}-apk
-          path: pkelectric-${{ env.APP
+          path: pkelectric-${{ env.APP_VER }}.apk
+
