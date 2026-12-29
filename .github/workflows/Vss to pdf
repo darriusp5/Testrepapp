@@ -1,0 +1,38 @@
+name: Convert VSS to PNG ZIP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install LibreOffice
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-draw unzip zip
+
+      - name: Convert all VSS/VSSX to PNG
+        run: |
+          mkdir -p vss_work png_out
+          # Если в папке vss_input лежат .zip с трафаретами — распакуем их тоже
+          find vss_input -type f -iname "*.zip" -exec unzip -o {} -d vss_work \; || true
+          find vss_input -type f \( -iname "*.vss" -o -iname "*.vssx" \) -exec cp {} vss_work/ \; || true
+
+          shopt -s nullglob
+          for f in vss_work/*.vss vss_work/*.vssx vss_work/*.VSS vss_work/*.VSSX; do
+            echo "Converting: $f"
+            libreoffice --headless --convert-to png --outdir png_out "$f" || true
+          done
+
+          ls -la png_out
+          cd png_out && zip -r ../pkelectric-library-png.zip *.png
+
+      - name: Upload PNG Library ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkelectric-library-png
+          path: pkelectric-library-png.zip
