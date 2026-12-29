@@ -32,10 +32,10 @@ jobs:
           fi
           chmod +x ./gradlew
           ./gradlew clean assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk pkelectric-v4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk pkelectric-v4.1.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: pkelectric-v4-apk
-          path: pkelectric-v4.apk
+          name: pkelectric-v4.1-apk
+          path: pkelectric-v4.1.apk
