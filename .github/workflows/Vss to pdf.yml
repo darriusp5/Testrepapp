@@ -1,3 +1,4 @@
+
 name: Convert VSS to PNG ZIP
 
 on:
@@ -15,7 +16,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvisio-tools libreoffice-draw inkscape imagemagick python3 zip
 
-      - name: Extract Masters with Aligned Layers to PNG
+      - name: Extract Masters with Transparent Layers to PNG
         run: |
           mkdir -p vss_work png_out
           find . -maxdepth 4 -not -path './.git/*' -not -path './vss_work/*' -type f -iname "*.vss" -exec cp {} vss_work/ \;
@@ -40,14 +41,14 @@ jobs:
                   check=False
               )
               tmp_out = f"vss_work/emb_{tag_id}.png"
-              tmp_trim = f"vss_work/emb_{tag_id}_trim.png"
+              tmp_trans = f"vss_work/emb_{tag_id}_trans.png"
               if os.path.exists(tmp_out):
-                  # Обрезаем белые поля листа A4 от LibreOffice
+                  # Делаем белый фон прозрачным, чтобы слои не перекрывали винты, и аккуратно подрезаем пустые поля A4
                   subprocess.run(
-                      ["convert", tmp_out, "-fuzz", "2%", "-trim", "+repage", tmp_trim],
+                      ["convert", tmp_out, "-fuzz", "4%", "-transparent", "white", "-trim", "+repage", tmp_trans],
                       check=False
                   )
-                  final_png = tmp_trim if os.path.exists(tmp_trim) else tmp_out
+                  final_png = tmp_trans if os.path.exists(tmp_trans) else tmp_out
                   with open(final_png, "rb") as f:
                       png_b64 = base64.b64encode(f.read()).decode("ascii")
                   return f"data:image/png;base64,{png_b64}"
@@ -68,13 +69,6 @@ jobs:
                   if 'xmlns:xlink=' not in svg_clean:
                       svg_clean = svg_clean.replace("<svg", '<svg xmlns:xlink="http://www.w3.org/1999/xlink"', 1)
 
-                  # Заставляем Inkscape точно вписывать обрезанный корпус в рамку Visio
-                  svg_clean = re.sub(
-                      r"<image(?![^>]*preserveAspectRatio)",
-                      '<image preserveAspectRatio="none"',
-                      svg_clean
-                  )
-
                   img_counter = [0]
                   def repl(m):
                       img_counter[0] += 1
@@ -88,14 +82,21 @@ jobs:
                   )
 
                   tmp_svg = f"vss_work/master_{idx}.svg"
+                  tmp_png = f"vss_work/master_{idx}.png"
                   out_png = f"png_out/{base}_{idx}.png"
                   with open(tmp_svg, "w", encoding="utf-8") as f:
                       f.write(svg_clean)
 
+                  # Рендерим с белым фоном корпуса и аккуратно обрезаем только внешние края
                   subprocess.run(
-                      ["inkscape", tmp_svg, "--export-area-drawing", "--export-type=png", "--export-height=512", f"--export-filename={out_png}"],
+                      ["inkscape", tmp_svg, "--export-area-drawing", "--export-type=png", "--export-background=white", "--export-height=512", f"--export-filename={tmp_png}"],
                       check=False
                   )
+                  if os.path.exists(tmp_png):
+                      subprocess.run(
+                          ["convert", tmp_png, "-fuzz", "2%", "-trim", "+repage", out_png],
+                          check=False
+                      )
                   if os.path.exists(out_png) and os.path.getsize(out_png) > 500:
                       total_png += 1
 
