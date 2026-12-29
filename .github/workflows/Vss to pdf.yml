@@ -10,18 +10,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install libvisio and rsvg
+      - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libvisio-tools librsvg2-bin python3 zip
+          sudo apt-get install -y libvisio-tools libreoffice-draw inkscape python3 zip
 
-      - name: Extract Masters from VSS to PNG
+      - name: Extract Masters and EMF from VSS to PNG
         run: |
           mkdir -p vss_work png_out
           find . -maxdepth 4 -not -path './.git/*' -not -path './vss_work/*' -type f -iname "*.vss" -exec cp {} vss_work/ \;
 
           python3 - << 'EOF'
-          import glob, os, re, subprocess
+          import base64, glob, os, re, subprocess
 
           os.makedirs("png_out", exist_ok=True)
           vss_files = glob.glob("vss_work/*.vss") + glob.glob("vss_work/*.VSS")
@@ -32,33 +32,54 @@ jobs:
               base = os.path.splitext(os.path.basename(vss))[0]
               res = subprocess.run(["vss2xhtml", vss], capture_output=True)
               html = res.stdout.decode("utf-8", errors="ignore")
-              err = res.stderr.decode("utf-8", errors="ignore")
-
-              # Ловим и <svg>, и <svg:svg>
               svgs = re.findall(r"<(?:svg:)?svg[\s\S]*?</(?:svg:)?svg>", html)
               print(f"{base}: найдено фигур = {len(svgs)}")
-              if not svgs:
-                  print("DEBUG stdout[:400]:", html[:400])
-                  print("DEBUG stderr[:400]:", err[:400])
 
               for idx, svg in enumerate(svgs, 1):
-                  # Убираем префикс svg: чтобы rsvg-convert корректно рендерил
-                  svg = svg.replace("<svg:", "<").replace("</svg:", "</")
-                  svg = svg.replace("xmlns:svg=", "xmlns=")
-                  if 'xmlns="http://www.w3.org/2000/svg"' not in svg:
-                      svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
-                  svg_path = f"vss_work/tmp_{idx}.svg"
-                  png_path = f"png_out/{base}_{idx}.png"
-                  with open(svg_path, "w", encoding="utf-8") as f:
-                      f.write(svg)
-                  subprocess.run(["rsvg-convert", "-h", "512", "-o", png_path, svg_path], check=False)
-                  if os.path.exists(png_path) and os.path.getsize(png_path) > 200:
+                  out_png = f"png_out/{base}_{idx}.png"
+
+                  # 1. Проверяем, есть ли внутри встроенный EMF/WMF/PNG/JPG
+                  m = re.search(r"data:image/([a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)", svg)
+                  if m:
+                      mime = m.group(1).lower()
+                      raw = base64.b64decode(re.sub(r"\s+", "", m.group(2)))
+                      print(f"  Фигура {idx}: найден встроенный image/{mime} ({len(raw)} байт)")
+                      if "png" in mime:
+                          with open(out_png, "wb") as f:
+                              f.write(raw)
+                      else:
+                          ext = "emf" if "emf" in mime else ("wmf" if "wmf" in mime else "bin")
+                          tmp_in = f"vss_work/tmp_{idx}.{ext}"
+                          with open(tmp_in, "wb") as f:
+                              f.write(raw)
+                          subprocess.run(
+                              ["libreoffice", "--headless", "--convert-to", "png", "--outdir", "vss_work", tmp_in],
+                              check=False
+                          )
+                          conv_png = f"vss_work/tmp_{idx}.png"
+                          if os.path.exists(conv_png):
+                              os.replace(conv_png, out_png)
+                  else:
+                      # 2. Чистый вектор SVG — рендерим через Inkscape с автообрезкой по рисунку
+                      svg_clean = svg.replace("<svg:", "<").replace("</svg:", "</").replace("xmlns:svg=", "xmlns=")
+                      if 'xmlns="http://www.w3.org/2000/svg"' not in svg_clean:
+                          svg_clean = svg_clean.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+                      tmp_svg = f"vss_work/tmp_{idx}.svg"
+                      with open(tmp_svg, "w", encoding="utf-8") as f:
+                          f.write(svg_clean)
+                      print(f"  Фигура {idx}: вектор SVG -> Inkscape")
+                      subprocess.run(
+                          ["inkscape", tmp_svg, "--export-area-drawing", "--export-type=png", "--export-height=512", f"--export-filename={out_png}"],
+                          check=False
+                      )
+
+                  if os.path.exists(out_png) and os.path.getsize(out_png) > 500:
                       total_png += 1
 
           print("Всего создано PNG:", total_png)
           EOF
 
-          ls -la png_out
+          ls -lh png_out
           cd png_out && zip -r ../pkelectric-library-png.zip *.png
 
       - name: Upload PNG Library ZIP
@@ -66,3 +87,4 @@ jobs:
         with:
           name: pkelectric-library-png
           path: pkelectric-library-png.zip
+
