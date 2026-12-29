@@ -13,9 +13,11 @@ jobs:
       - name: Unpack latest project ZIP
         run: |
           rm -rf app settings.gradle.kts build.gradle.kts gradle.properties
-          ZIP_FILE=$(ls -1 *.zip 2>/dev/null | sort -V | tail -n 1)
-          test -n "$ZIP_FILE" || (echo "ZIP not found in repo root" && exit 1)
-          echo "Unpacking: $ZIP_FILE"
+          ZIP_FILE=$(ls -1 pkelectric-v*-android.zip 2>/dev/null | sort -V | tail -n 1)
+          test -n "$ZIP_FILE" || (echo "Project ZIP not found in repo root" && exit 1)
+          VER=$(echo "$ZIP_FILE" | sed -E 's/pkelectric-(v[0-9.]+)-android\.zip/\1/')
+          echo "APP_VER=$VER" >> "$GITHUB_ENV"
+          echo "Unpacking: $ZIP_FILE (version:$VER)"
           unzip -o "$ZIP_FILE" -d .
           grep -E "applicationId|versionName" app/build.gradle.kts
 
@@ -32,10 +34,10 @@ jobs:
           fi
           chmod +x ./gradlew
           ./gradlew clean assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk pkelectric-v4.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "pkelectric-${APP_VER}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: pkelectric-v4.1-apk
-          path: pkelectric-v4.1.apk
+          name: pkelectric-${{ env.APP_VER }}-apk
+          path: pkelectric-${{ env.APP
