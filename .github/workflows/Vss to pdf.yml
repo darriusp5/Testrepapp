@@ -32,10 +32,19 @@ jobs:
               base = os.path.splitext(os.path.basename(vss))[0]
               res = subprocess.run(["vss2xhtml", vss], capture_output=True)
               html = res.stdout.decode("utf-8", errors="ignore")
-              svgs = re.findall(r"<svg[\s\S]*?</svg>", html)
+              err = res.stderr.decode("utf-8", errors="ignore")
+
+              # Ловим и <svg>, и <svg:svg>
+              svgs = re.findall(r"<(?:svg:)?svg[\s\S]*?</(?:svg:)?svg>", html)
               print(f"{base}: найдено фигур = {len(svgs)}")
+              if not svgs:
+                  print("DEBUG stdout[:400]:", html[:400])
+                  print("DEBUG stderr[:400]:", err[:400])
 
               for idx, svg in enumerate(svgs, 1):
+                  # Убираем префикс svg: чтобы rsvg-convert корректно рендерил
+                  svg = svg.replace("<svg:", "<").replace("</svg:", "</")
+                  svg = svg.replace("xmlns:svg=", "xmlns=")
                   if 'xmlns="http://www.w3.org/2000/svg"' not in svg:
                       svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
                   svg_path = f"vss_work/tmp_{idx}.svg"
@@ -57,4 +66,3 @@ jobs:
         with:
           name: pkelectric-library-png
           path: pkelectric-library-png.zip
-
