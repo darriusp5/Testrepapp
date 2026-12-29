@@ -10,27 +10,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install LibreOffice
+      - name: Install libvisio and rsvg
         run: |
           sudo apt-get update
-          sudo apt-get install -y libreoffice-draw unzip zip
+          sudo apt-get install -y libvisio-tools librsvg2-bin python3 zip
 
-      - name: Convert all VSS/VSSX to PNG
+      - name: Extract Masters from VSS to PNG
         run: |
           mkdir -p vss_work png_out
-          # Ищем все .vss и .vssx по всему репозиторию (кроме служебных папок)
-          find . -maxdepth 4 -not -path './.git/*' -not -path './vss_work/*' -type f \( -iname "*.vss" -o -iname "*.vssx" \) -exec cp {} vss_work/ \;
+          find . -maxdepth 4 -not -path './.git/*' -not -path './vss_work/*' -type f -iname "*.vss" -exec cp {} vss_work/ \;
 
-          echo "Найдены файлы:"
-          ls -la vss_work
+          python3 - << 'EOF'
+          import glob, os, re, subprocess
 
-          shopt -s nullglob
-          for f in vss_work/*.vss vss_work/*.vssx vss_work/*.VSS vss_work/*.VSSX; do
-            echo "Converting: $f"
-            libreoffice --headless --convert-to png --outdir png_out "$f" || true
-          done
+          os.makedirs("png_out", exist_ok=True)
+          vss_files = glob.glob("vss_work/*.vss") + glob.glob("vss_work/*.VSS")
+          print("Найдены .vss:", vss_files)
 
-          echo "Результат PNG:"
+          total_png = 0
+          for vss in vss_files:
+              base = os.path.splitext(os.path.basename(vss))[0]
+              res = subprocess.run(["vss2xhtml", vss], capture_output=True)
+              html = res.stdout.decode("utf-8", errors="ignore")
+              svgs = re.findall(r"<svg[\s\S]*?</svg>", html)
+              print(f"{base}: найдено фигур = {len(svgs)}")
+
+              for idx, svg in enumerate(svgs, 1):
+                  if 'xmlns="http://www.w3.org/2000/svg"' not in svg:
+                      svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+                  svg_path = f"vss_work/tmp_{idx}.svg"
+                  png_path = f"png_out/{base}_{idx}.png"
+                  with open(svg_path, "w", encoding="utf-8") as f:
+                      f.write(svg)
+                  subprocess.run(["rsvg-convert", "-h", "512", "-o", png_path, svg_path], check=False)
+                  if os.path.exists(png_path) and os.path.getsize(png_path) > 200:
+                      total_png += 1
+
+          print("Всего создано PNG:", total_png)
+          EOF
+
           ls -la png_out
           cd png_out && zip -r ../pkelectric-library-png.zip *.png
 
@@ -39,3 +57,4 @@ jobs:
         with:
           name: pkelectric-library-png
           path: pkelectric-library-png.zip
+
