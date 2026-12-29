@@ -18,9 +18,11 @@ jobs:
       - name: Convert all VSS/VSSX to PNG
         run: |
           mkdir -p vss_work png_out
-          # Если в папке vss_input лежат .zip с трафаретами — распакуем их тоже
-          find vss_input -type f -iname "*.zip" -exec unzip -o {} -d vss_work \; || true
-          find vss_input -type f \( -iname "*.vss" -o -iname "*.vssx" \) -exec cp {} vss_work/ \; || true
+          # Ищем все .vss и .vssx по всему репозиторию (кроме служебных папок)
+          find . -maxdepth 4 -not -path './.git/*' -not -path './vss_work/*' -type f \( -iname "*.vss" -o -iname "*.vssx" \) -exec cp {} vss_work/ \;
+
+          echo "Найдены файлы:"
+          ls -la vss_work
 
           shopt -s nullglob
           for f in vss_work/*.vss vss_work/*.vssx vss_work/*.VSS vss_work/*.VSSX; do
@@ -28,6 +30,7 @@ jobs:
             libreoffice --headless --convert-to png --outdir png_out "$f" || true
           done
 
+          echo "Результат PNG:"
           ls -la png_out
           cd png_out && zip -r ../pkelectric-library-png.zip *.png
 
